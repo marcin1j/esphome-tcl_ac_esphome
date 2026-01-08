@@ -405,8 +405,8 @@ void TCLClimate::loop() {
     
     while (available()) {
         int len = read_data_line(read(), buffer, MAX_LINE_LENGTH);
-        if (len == sizeof(m_get_cmd_resp) && buffer[3] == 0x04) {
-            memcpy(m_get_cmd_resp.raw, buffer, len);
+        if (len > sizeof(m_get_cmd_resp) && buffer[3] == 0x04) {
+            memcpy(m_get_cmd_resp.raw, buffer, sizeof(m_get_cmd_resp));
             
             if (is_valid_xor(buffer, len)) {
                 print_hex_str(buffer, len);

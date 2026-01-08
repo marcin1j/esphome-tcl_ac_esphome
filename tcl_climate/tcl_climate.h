@@ -108,10 +108,8 @@ class TCLClimate : public climate::Climate, public uart::UARTDevice, public Poll
       uint8_t byte_57;
       uint8_t byte_58;
       uint8_t byte_59;
-
-      uint8_t xor_sum;
     } data;
-    uint8_t raw[61];
+    uint8_t raw[60];
   };
 
   union set_cmd_t {
