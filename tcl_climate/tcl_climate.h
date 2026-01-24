@@ -25,6 +25,8 @@ public:
     TCLClimate() : PollingComponent() {}  // Default constructor for PollingComponent
 
     bool is_changed : 1;
+	
+	bool eco;
 
     // Swing position strings
     std::string hswing_pos = "";
@@ -194,9 +196,6 @@ public:
 
     bool ready_to_send_set_cmd_flag = false;
 
-    get_cmd_resp_t m_get_cmd_resp = {0};
-    set_cmd_t m_set_cmd = {0};
-
     void set_current_temperature(float current_temperature);
     void set_custom_fan_mode(const std::string &fan_mode);
     void set_mode(climate::ClimateMode mode);
@@ -210,7 +209,7 @@ public:
     void control_vertical_swing(const std::string &swing_mode);
     void control_horizontal_swing(const std::string &swing_mode);
 
-    void build_set_cmd(get_cmd_resp_t *get_cmd_resp);
+    void build_set_cmd(set_cmd_t&  m_set_cmd);
 
     void setup() override;
     void control(const climate::ClimateCall &call) override;

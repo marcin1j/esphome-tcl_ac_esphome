@@ -1,3 +1,4 @@
+#include "esphome/components/climate/climate_mode.h"
 #include "esphome/core/log.h"
 #include "esphome/core/helpers.h"
 #include "tcl_climate.h"
@@ -31,6 +32,35 @@ constexpr std::array<tcl_code_mapping<climate::ClimateMode>, 5> MODES = {{
   { climate::CLIMATE_MODE_FAN_ONLY, 0x02, 0x07 },
   { climate::CLIMATE_MODE_HEAT, 0x04, 0x01 },
   { climate::CLIMATE_MODE_AUTO, 0x05, 0x08 }
+}};
+
+constexpr std::array<tcl_code_mapping<const char *>, 9> HORIZONTAL_SWING_MODES= {{
+	{ "Move full", 0x01, 0x01 },
+	{ "Move left", 0x02, 0x02 },
+	{ "Move mid", 0x03, 0x03 },
+	{ "Move right", 0x04, 0x04 }
+}};
+
+constexpr std::array<tcl_code_mapping<const char *>, 9> HORIZONTAL_SWING_POSITIONS = {{
+	{ "Fix left", 0x01, 0x01 },
+	{ "Fix mid left", 0x02, 0x02 },
+	{ "Fix mid", 0x03, 0x03 },
+	{ "Fix mid right", 0x04, 0x04 },
+	{ "Fix right", 0x05, 0x05 }
+}};
+
+constexpr std::array<tcl_code_mapping<const char *>, 7> VERTICAL_SWING_MODES = {{
+	{ "Move full", 0x01, 0x01 },
+	{ "Move upper", 0x02, 0x02 },
+	{ "Move lower", 0x03, 0x03 }
+}};
+
+constexpr std::array<tcl_code_mapping<const char *>, 7> VERTICAL_SWING_POSITIONS = {{
+	{ "Fix top", 0x01, 0x01 },
+	{ "Fix upper", 0x02, 0x02 },
+	{ "Fix mid", 0x03, 0x03 },
+	{ "Fix lower", 0x04, 0x04 },
+	{ "Fix bottom", 0x05, 0x05 }
 }};
 
 static constexpr uint8_t REQ_CMD[] = { 0xBB, 0x00, 0x01, 0x04, 0x02, 0x01, 0x00, 0xBD };
@@ -111,7 +141,6 @@ void TCLClimate::set_vswing_pos(const std::string &vswing_pos) {
   this->vswing_pos = vswing_pos;
 }
 
-
 void TCLClimate::set_target_temperature(float target_temperature) {
   if (std::abs(this->target_temperature - target_temperature) < 0.1f) return;
 
@@ -122,16 +151,15 @@ void TCLClimate::set_target_temperature(float target_temperature) {
   this->target_temperature = target_temperature;
 }
 
-void TCLClimate::build_set_cmd(get_cmd_resp_t *get_cmd_resp) {
-    memcpy(&m_set_cmd, SET_CMD_BASE, sizeof(SET_CMD_BASE));
+void TCLClimate::build_set_cmd(set_cmd_t& m_set_cmd) {
     
     // Manual assignment instead of struct initialization
     m_set_cmd.off_timer_en = 0;
     m_set_cmd.on_timer_en = 0;
     m_set_cmd.beep = 1;
     m_set_cmd.disp = 1;
-    m_set_cmd.eco = get_cmd_resp->eco;
-    
+    m_set_cmd.eco = this->eco;
+
     m_set_cmd.turbo = this->get_custom_fan_mode() == fan_modes::FAN_TURBO;
     m_set_cmd.mute = this->get_custom_fan_mode() == fan_modes::FAN_MUTE;
     
@@ -162,28 +190,64 @@ void TCLClimate::build_set_cmd(get_cmd_resp_t *get_cmd_resp) {
             m_set_cmd.fan = it->request;
         }
     }
-        
 
-    // Swing control - extracted from old code
-    if (get_cmd_resp->vswing_mv) {
-      m_set_cmd.vswing = 0x07;
-      m_set_cmd.vswing_fix = 0;
-      m_set_cmd.vswing_mv = get_cmd_resp->vswing_mv;
-    } else if (get_cmd_resp->vswing_fix) {
-      m_set_cmd.vswing = 0;
-      m_set_cmd.vswing_fix = get_cmd_resp->vswing_fix;
-      m_set_cmd.vswing_mv = 0;
-    }
+	if (! this->hswing_pos.empty()) {
+		const auto *it1 = std::ranges::find_if(HORIZONTAL_SWING_POSITIONS,
+			[ mode = this->vswing_pos ]
+			(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
+		if (it1) {
+			m_set_cmd.hswing_mv = 0;
+			m_set_cmd.hswing_fix = it1->request;
+		} 
 
-    if (get_cmd_resp->hswing_mv) {
-      m_set_cmd.hswing = 0x01;
-      m_set_cmd.hswing_fix = 0;
-      m_set_cmd.hswing_mv = get_cmd_resp->hswing_mv;
-    } else if (get_cmd_resp->hswing_fix) {
-      m_set_cmd.hswing = 0;
-      m_set_cmd.hswing_fix = get_cmd_resp->hswing_fix;
-      m_set_cmd.hswing_mv = 0;
-    }
+		const auto *it2 = std::ranges::find_if(HORIZONTAL_SWING_MODES,
+			[ mode = this->vswing_pos ]
+			(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
+		if (it2) {
+			m_set_cmd.hswing_mv = it2->request;
+			m_set_cmd.hswing_fix = 0;
+		}		
+	}
+
+	if (! this->vswing_pos.empty()) {
+		const auto *it1 = std::ranges::find_if(VERTICAL_SWING_POSITIONS,
+			[ mode = this->vswing_pos ]
+			(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
+		if (it1) {
+			m_set_cmd.vswing_mv = 0;
+			m_set_cmd.vswing_fix = it1->request;
+		} 
+
+		const auto *it2 = std::ranges::find_if(VERTICAL_SWING_MODES,
+			[ mode = this->vswing_pos ]
+			(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
+		if (it2) {
+			m_set_cmd.vswing_mv = it2->request;
+			m_set_cmd.vswing_fix = 0;
+		}		
+	}
+
+	switch (this->swing_mode) {
+		case climate::CLIMATE_SWING_BOTH:
+			m_set_cmd.hswing = 1;
+			m_set_cmd.vswing= 1;
+			break;
+
+		case climate::CLIMATE_SWING_HORIZONTAL:
+			m_set_cmd.hswing = 1;
+			m_set_cmd.vswing = 0;
+			break;
+
+		case climate::CLIMATE_SWING_VERTICAL:
+			m_set_cmd.hswing = 0;
+			m_set_cmd.vswing = 1;
+			break;
+
+		case climate::CLIMATE_SWING_OFF:
+			m_set_cmd.hswing = 0;
+			m_set_cmd.vswing = 0;
+			break;		
+	}
 
     m_set_cmd.half_degree = 0;
 
@@ -197,141 +261,35 @@ void TCLClimate::setup() {
 
 // Swing control methods from old code
 void TCLClimate::control_vertical_swing(const std::string &swing_mode) {
-
-  get_cmd_resp_t get_cmd_resp = {0};
-  memcpy(&get_cmd_resp, &m_get_cmd_resp, sizeof(get_cmd_resp));
-
-  get_cmd_resp.vswing_mv = 0;
-  get_cmd_resp.vswing_fix = 0;
-
-  if (swing_mode == "Move full") get_cmd_resp.vswing_mv = 0x01;
-  else if (swing_mode == "Move upper")  get_cmd_resp.vswing_mv = 0x02;
-  else if (swing_mode == "Move lower")  get_cmd_resp.vswing_mv = 0x03;
-  else if (swing_mode == "Fix top") get_cmd_resp.vswing_fix = 0x01;
-  else if (swing_mode == "Fix upper") get_cmd_resp.vswing_fix = 0x02;
-  else if (swing_mode == "Fix mid") get_cmd_resp.vswing_fix = 0x03;
-  else if (swing_mode == "Fix lower") get_cmd_resp.vswing_fix = 0x04;
-  else if (swing_mode == "Fix bottom") get_cmd_resp.vswing_fix = 0x05;
-
-  if (get_cmd_resp.vswing_mv) get_cmd_resp.vswing = 0x01;
-  else get_cmd_resp.vswing = 0;
-
-  build_set_cmd(&get_cmd_resp);
+  this->vswing_pos = swing_mode;
   ready_to_send_set_cmd_flag = true;
 }
 
 void TCLClimate::control_horizontal_swing(const std::string &swing_mode) {
-
-  get_cmd_resp_t get_cmd_resp = {0};
-  memcpy(&get_cmd_resp, &m_get_cmd_resp, sizeof(get_cmd_resp));
-
-  get_cmd_resp.hswing_mv = 0;
-  get_cmd_resp.hswing_fix = 0;
-
-  if (swing_mode == "Move full") get_cmd_resp.hswing_mv = 0x01;
-  else if (swing_mode == "Move left") get_cmd_resp.hswing_mv = 0x02;
-  else if (swing_mode == "Move mid") get_cmd_resp.hswing_mv = 0x03;
-  else if (swing_mode == "Move right") get_cmd_resp.hswing_mv = 0x04;
-  else if (swing_mode == "Fix left") get_cmd_resp.hswing_fix = 0x01;
-  else if (swing_mode == "Fix mid left") get_cmd_resp.hswing_fix = 0x02;
-  else if (swing_mode == "Fix mid") get_cmd_resp.hswing_fix = 0x03;
-  else if (swing_mode == "Fix mid right") get_cmd_resp.hswing_fix = 0x04;
-  else if (swing_mode == "Fix right") get_cmd_resp.hswing_fix = 0x05;
-
-  if (get_cmd_resp.hswing_mv) get_cmd_resp.hswing = 0x01;
-  else get_cmd_resp.hswing = 0;
-
-  build_set_cmd(&get_cmd_resp);
-  ready_to_send_set_cmd_flag = true;
+	this->hswing_pos = swing_mode;
+  	ready_to_send_set_cmd_flag = true;
 }
 
 
 void TCLClimate::control(const climate::ClimateCall &call) {
-    bool should_build_cmd = false;
-
     if (call.get_mode().has_value()) {
         climate::ClimateMode climate_mode = *call.get_mode();
         ESP_LOGI("TCL", "Received mode control command: %d", static_cast<int>(climate_mode));
-
-/*
-        if (climate_mode == climate::CLIMATE_MODE_OFF) {
-            get_cmd_resp.power = 0x00;
-        } else {
-            get_cmd_resp.power = 0x01;
-            
-            auto it = std::find_if(
-                MODES.begin(),
-                MODES.end(),
-                [ mode = climate_mode ]
-                (const tcl_code_mapping<climate::ClimateMode>& x) -> bool { return mode == x.esphome; });
-
-            get_cmd_resp.mode = it->response;
-        }
-*/        
-        should_build_cmd = true;
     }
 
     if (call.get_target_temperature().has_value()) {
         float temp = *call.get_target_temperature();
         ESP_LOGI("TCL", "Received temperature control command: %.1f°C", temp);
-
-//        get_cmd_resp.temp = static_cast<uint8_t>(temp) - 16;
-        should_build_cmd = true;
     }
-
-    if (call.get_swing_mode().has_value()) {
-/*    
-        climate::ClimateSwingMode swing_mode = *call.get_swing_mode();
-
-        switch(swing_mode) {
-            case climate::CLIMATE_SWING_OFF:
-                get_cmd_resp.hswing = 0;
-                get_cmd_resp.vswing = 0;
-                break;
-            case climate::CLIMATE_SWING_BOTH:
-                get_cmd_resp.hswing = 1;
-                get_cmd_resp.vswing = 1;
-                break;
-            case climate::CLIMATE_SWING_VERTICAL:
-                get_cmd_resp.hswing = 0;
-                get_cmd_resp.vswing = 1;
-                break;
-            case climate::CLIMATE_SWING_HORIZONTAL:
-                get_cmd_resp.hswing = 1;
-                get_cmd_resp.vswing = 0;
-                break;
-        }
-*/        
-        should_build_cmd = true;
-    }
-
-
-    // Updated custom fan mode handling
 
     if (call.has_custom_fan_mode()) {
 		auto fan_mode = call.get_custom_fan_mode();
         ESP_LOGI("TCL", "Received fan mode control command: %s", fan_mode);
-/*        
-        auto it = std::find_if(
-            CUSTOM_FAN_MODES.begin(),
-            CUSTOM_FAN_MODES.end(), 
-            [ &mode = fan_mode ]
-            (const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
-        if (it) {
-            get_cmd_resp.fan = it->response;
-            get_cmd_resp.turbo = fan_mode == fan_modes::FAN_TURBO;
-            get_cmd_resp.mute = fan_mode == fan_modes::FAN_MUTE;
-        }
-*/        
-        should_build_cmd = true;
     }
 
-    if (should_build_cmd) {
-        ESP_LOGI("TCL", "Building and sending command to AC unit");
-
-        build_set_cmd(&m_get_cmd_resp);
-        ready_to_send_set_cmd_flag = true;
-    }
+    ESP_LOGI("TCL", "Building and sending command to AC unit");
+    
+    ready_to_send_set_cmd_flag = true;
 }
 
 climate::ClimateTraits TCLClimate::traits() {
@@ -382,6 +340,8 @@ climate::ClimateTraits TCLClimate::traits() {
 void TCLClimate::update() {
     if (ready_to_send_set_cmd_flag) {
         ready_to_send_set_cmd_flag = false;
+		set_cmd_t m_set_cmd;
+		build_set_cmd(m_set_cmd);
         write_array(reinterpret_cast<uint8_t *>(&m_set_cmd), sizeof(m_set_cmd));
     } else {
         write_array(REQ_CMD, sizeof(REQ_CMD));
@@ -445,6 +405,7 @@ void TCLClimate::print_hex_str(const uint8_t *buffer, int len) {
 
 void TCLClimate::loop() {
     static uint8_t buffer[MAX_LINE_LENGTH];
+	get_cmd_resp_t m_get_cmd_resp;
     
     while (available()) {
         int len = read_data_line(read(), buffer, MAX_LINE_LENGTH);
@@ -512,26 +473,43 @@ void TCLClimate::loop() {
         }
 
         // Set swing positions - extracted from old code
-        if (m_get_cmd_resp.vswing_mv == 0x01) set_vswing_pos("Move full");
-        else if (m_get_cmd_resp.vswing_mv == 0x02) set_vswing_pos("Move upper");
-        else if (m_get_cmd_resp.vswing_mv == 0x03) set_vswing_pos("Move lower");
-        else if (m_get_cmd_resp.vswing_fix == 0x01) set_vswing_pos("Fix top");
-        else if (m_get_cmd_resp.vswing_fix == 0x02) set_vswing_pos("Fix upper");
-        else if (m_get_cmd_resp.vswing_fix == 0x03) set_vswing_pos("Fix mid");
-        else if (m_get_cmd_resp.vswing_fix == 0x04) set_vswing_pos("Fix lower");
-        else if (m_get_cmd_resp.vswing_fix == 0x05) set_vswing_pos("Fix bottom");
-        else set_vswing_pos("Last position");
+		{
+			const auto *it1 = std::ranges::find_if(HORIZONTAL_SWING_MODES, 
+				[ mode = m_get_cmd_resp.hswing_mv ]
+				(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.response; });
+			
+			if (it1) {
+				set_hswing_pos(it1->esphome);
+			}	
 
-        if (m_get_cmd_resp.hswing_mv == 0x01) set_hswing_pos("Move full");
-        else if (m_get_cmd_resp.hswing_mv == 0x02) set_hswing_pos("Move left");
-        else if (m_get_cmd_resp.hswing_mv == 0x03) set_hswing_pos("Move mid");
-        else if (m_get_cmd_resp.hswing_mv == 0x04) set_hswing_pos("Move right");
-        else if (m_get_cmd_resp.hswing_fix == 0x01) set_hswing_pos("Fix left");
-        else if (m_get_cmd_resp.hswing_fix == 0x02) set_hswing_pos("Fix mid left");
-        else if (m_get_cmd_resp.hswing_fix == 0x03) set_hswing_pos("Fix mid");
-        else if (m_get_cmd_resp.hswing_fix == 0x04) set_hswing_pos("Fix mid right");
-        else if (m_get_cmd_resp.hswing_fix == 0x05) set_hswing_pos("Fix right");
-        else set_hswing_pos("Last position");
+			const auto *it2 = std::ranges::find_if(HORIZONTAL_SWING_POSITIONS, 
+				[ mode = m_get_cmd_resp.hswing_fix ]
+				(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.response; });
+
+			if (it2) {
+				set_hswing_pos(it2->esphome);
+			}	
+
+			const auto *it3 = std::ranges::find_if(VERTICAL_SWING_MODES, 
+				[ mode = m_get_cmd_resp.vswing_mv ]
+				(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.response; });
+
+			if (it3) {
+				set_vswing_pos(it3->esphome);
+			}	
+
+			const auto *it4 = std::ranges::find_if(VERTICAL_SWING_POSITIONS, 
+				[ mode = m_get_cmd_resp.vswing_fix ]
+				(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.response; });
+
+			if (it4) {
+				set_vswing_pos(it2->esphome);
+			}	
+				
+		}
+		
+		this->eco = m_get_cmd_resp.eco;
+  
 
         // Calculate current temperature
         float curr_temp = ((static_cast<uint16_t>(buffer[17] << 8) | buffer[18]) / 374.0f - 32.0f) / 1.8f;
