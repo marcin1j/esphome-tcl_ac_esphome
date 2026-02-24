@@ -24,25 +24,24 @@ public:
     TCLClimate(uart::UARTComponent *parent) : UARTDevice(parent) {}
     TCLClimate() : PollingComponent() {}  // Default constructor for PollingComponent
 
-    bool is_changed : 1;
-	
-	bool eco;
+	struct custom_state_t {
+		bool eco;
 
-    // Swing position strings
-    std::string hswing_pos = "";
-    std::string vswing_pos = "";
+		std::string hswing_pos = "";
+		std::string vswing_pos = "";
+	};
 
-    struct cmd_header_t {
-        uint8_t magic;
+	struct cmd_header_t {
+		uint8_t magic;
         uint8_t byte_1;
         uint8_t byte_2;
         uint8_t type;
         uint8_t len;
         uint8_t byte_5;
         uint8_t byte_6;
-    };
+	};
 
-    struct get_cmd_resp_t {
+	struct get_cmd_resp_t {
         cmd_header_t header;
       
         uint8_t mode : 4;
@@ -193,6 +192,9 @@ public:
 
         uint8_t xor_sum;
     };
+
+	custom_state_t custom_state;
+	bool is_changed : 1;
 
     bool ready_to_send_set_cmd_flag = false;
 

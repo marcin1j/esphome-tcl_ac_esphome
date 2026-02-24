@@ -126,19 +126,19 @@ void TCLClimate::set_swing_mode(climate::ClimateSwingMode swing_mode) {
 }
 
 void TCLClimate::set_hswing_pos(const std::string &hswing_pos) {
-  if (this->hswing_pos == hswing_pos) return;
+  if (this->custom_state.hswing_pos == hswing_pos) return;
 
   ESP_LOGI("TCL", "Horizontal swing position: %s", hswing_pos.c_str());
   
-  this->hswing_pos = hswing_pos;
+  this->custom_state.hswing_pos = hswing_pos;
 }
 
 void TCLClimate::set_vswing_pos(const std::string &vswing_pos) {
-  if (this->vswing_pos == vswing_pos) return;
+  if (this->custom_state.vswing_pos == vswing_pos) return;
 
   ESP_LOGI("TCL", "Vertical swing position: %s", vswing_pos.c_str());
 
-  this->vswing_pos = vswing_pos;
+  this->custom_state.vswing_pos = vswing_pos;
 }
 
 void TCLClimate::set_target_temperature(float target_temperature) {
@@ -158,7 +158,7 @@ void TCLClimate::build_set_cmd(set_cmd_t& m_set_cmd) {
     m_set_cmd.on_timer_en = 0;
     m_set_cmd.beep = 1;
     m_set_cmd.disp = 1;
-    m_set_cmd.eco = this->eco;
+    m_set_cmd.eco = this->custom_state.eco;
 
     m_set_cmd.turbo = this->get_custom_fan_mode() == fan_modes::FAN_TURBO;
     m_set_cmd.mute = this->get_custom_fan_mode() == fan_modes::FAN_MUTE;
@@ -191,9 +191,9 @@ void TCLClimate::build_set_cmd(set_cmd_t& m_set_cmd) {
         }
     }
 
-	if (! this->hswing_pos.empty()) {
+	if (! this->custom_state.hswing_pos.empty()) {
 		const auto *it1 = std::ranges::find_if(HORIZONTAL_SWING_POSITIONS,
-			[ mode = this->vswing_pos ]
+			[ mode = this->custom_state.vswing_pos ]
 			(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
 		if (it1) {
 			m_set_cmd.hswing_mv = 0;
@@ -201,7 +201,7 @@ void TCLClimate::build_set_cmd(set_cmd_t& m_set_cmd) {
 		} 
 
 		const auto *it2 = std::ranges::find_if(HORIZONTAL_SWING_MODES,
-			[ mode = this->vswing_pos ]
+			[ mode = this->custom_state.vswing_pos ]
 			(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
 		if (it2) {
 			m_set_cmd.hswing_mv = it2->request;
@@ -209,9 +209,9 @@ void TCLClimate::build_set_cmd(set_cmd_t& m_set_cmd) {
 		}		
 	}
 
-	if (! this->vswing_pos.empty()) {
+	if (! this->custom_state.vswing_pos.empty()) {
 		const auto *it1 = std::ranges::find_if(VERTICAL_SWING_POSITIONS,
-			[ mode = this->vswing_pos ]
+			[ mode = this->custom_state.vswing_pos ]
 			(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
 		if (it1) {
 			m_set_cmd.vswing_mv = 0;
@@ -219,7 +219,7 @@ void TCLClimate::build_set_cmd(set_cmd_t& m_set_cmd) {
 		} 
 
 		const auto *it2 = std::ranges::find_if(VERTICAL_SWING_MODES,
-			[ mode = this->vswing_pos ]
+			[ mode = this->custom_state.vswing_pos ]
 			(const tcl_code_mapping<const char *>& x) -> bool { return mode == x.esphome; });
 		if (it2) {
 			m_set_cmd.vswing_mv = it2->request;
@@ -261,12 +261,12 @@ void TCLClimate::setup() {
 
 // Swing control methods from old code
 void TCLClimate::control_vertical_swing(const std::string &swing_mode) {
-  this->vswing_pos = swing_mode;
+  this->custom_state.vswing_pos = swing_mode;
   ready_to_send_set_cmd_flag = true;
 }
 
 void TCLClimate::control_horizontal_swing(const std::string &swing_mode) {
-	this->hswing_pos = swing_mode;
+	this->custom_state.hswing_pos = swing_mode;
   	ready_to_send_set_cmd_flag = true;
 }
 
@@ -284,7 +284,7 @@ void TCLClimate::control(const climate::ClimateCall &call) {
 
     if (call.has_custom_fan_mode()) {
 		auto fan_mode = call.get_custom_fan_mode();
-        ESP_LOGI("TCL", "Received fan mode control command: %s", fan_mode);
+        ESP_LOGI("TCL", "Received fan mode control command: %s", fan_mode.c_str());
     }
 
     ESP_LOGI("TCL", "Building and sending command to AC unit");
@@ -415,8 +415,9 @@ void TCLClimate::loop() {
 
         print_hex_str(buffer, len);
         if (len <= sizeof(m_get_cmd_resp)) {
-            ESP_LOGD("TCL", "Message too short (expected at least %d bytes, read %d)", sizeof(m_get_cmd_resp)+1, len);
-            continue;
+          ESP_LOGD("TCL", "Message too short (expected at least %d bytes, read %d)", (int) sizeof(m_get_cmd_resp) + 1,
+                   len);
+          continue;
         }
 
         memcpy(&m_get_cmd_resp, buffer, sizeof(m_get_cmd_resp));
@@ -508,7 +509,7 @@ void TCLClimate::loop() {
 				
 		}
 		
-		this->eco = m_get_cmd_resp.eco;
+		this->custom_state.eco = m_get_cmd_resp.eco;
   
 
         // Calculate current temperature
