@@ -9,7 +9,6 @@ namespace esphome {
 namespace tcl_climate {
 
 namespace fan_modes {
-  constexpr const char* FAN_TURBO = "Turbo";
   constexpr const char* FAN_MUTE = "Mute";
   constexpr const char* FAN_AUTO = "Automatic";
   constexpr const char* FAN_1 = "1";
@@ -25,8 +24,6 @@ public:
     TCLClimate() : PollingComponent() {}  // Default constructor for PollingComponent
 
 	struct custom_state_t {
-		bool eco;
-
 		std::string hswing_pos = "";
 		std::string vswing_pos = "";
 	};

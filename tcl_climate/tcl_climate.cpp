@@ -158,9 +158,8 @@ void TCLClimate::build_set_cmd(set_cmd_t& m_set_cmd) {
     m_set_cmd.on_timer_en = 0;
     m_set_cmd.beep = 1;
     m_set_cmd.disp = 1;
-    m_set_cmd.eco = this->custom_state.eco;
-
-    m_set_cmd.turbo = this->get_custom_fan_mode() == fan_modes::FAN_TURBO;
+    m_set_cmd.eco = this->preset == climate::CLIMATE_PRESET_ECO;
+    m_set_cmd.turbo = this->preset == climate::CLIMATE_PRESET_BOOST;
     m_set_cmd.mute = this->get_custom_fan_mode() == fan_modes::FAN_MUTE;
     
 
@@ -311,7 +310,6 @@ climate::ClimateTraits TCLClimate::traits() {
     climate::CLIMATE_FAN_QUIET
   });
   traits.set_supported_custom_fan_modes({
-    fan_modes::FAN_TURBO,
     fan_modes::FAN_MUTE,
     fan_modes::FAN_AUTO,
     fan_modes::FAN_1,
@@ -446,10 +444,7 @@ void TCLClimate::loop() {
             }
         }
 
-
-        if (m_get_cmd_resp.turbo) {
-            this->set_custom_fan_mode(fan_modes::FAN_TURBO);
-        } else if (m_get_cmd_resp.mute) {
+		if (m_get_cmd_resp.mute) {
             this->set_custom_fan_mode(fan_modes::FAN_MUTE);
         } else {
             const auto *it = std::ranges::find_if(
@@ -509,8 +504,13 @@ void TCLClimate::loop() {
 				
 		}
 		
-		this->custom_state.eco = m_get_cmd_resp.eco;
-  
+		if (m_get_cmd_resp.eco) {
+			this->set_preset_(climate::CLIMATE_PRESET_ECO);
+		} else if (m_get_cmd_resp.turbo) {
+			this->set_preset_(climate::CLIMATE_PRESET_BOOST);
+		} else {
+			this->set_preset_(climate::CLIMATE_PRESET_NONE);
+		}  
 
         // Calculate current temperature
         float curr_temp = ((static_cast<uint16_t>(buffer[17] << 8) | buffer[18]) / 374.0f - 32.0f) / 1.8f;
